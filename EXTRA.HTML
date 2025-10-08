@@ -1,0 +1,2362 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>PathFinder 2.0 — Advanced Network Visualization</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<style>
+  :root {
+    --bg1: #031226; --bg2: #051a33; --panel: rgba(255,255,255,0.03);
+    --neon: #00ffec; --accent: #7b61ff; --muted: #98a8b9;
+    --good: #6ee7b7; --warn: #ffd166; --danger: #ff6b6b; --glass: rgba(255,255,255,0.03);
+    --sat-overlay: rgba(15,10,6,0.22);
+    --node-glow: 0 0 20px rgba(0,255,236,0.5);
+    --edge-glow: 0 0 15px rgba(123,97,255,0.4);
+  }
+  
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; margin: 0; overflow: hidden; }
+  
+  body {
+    font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+    background: radial-gradient(800px 400px at 10% 10%, rgba(123,97,255,0.04), transparent 6%),
+                linear-gradient(180deg, var(--bg1), var(--bg2));
+    color: #e6f7ff; 
+    display: flex; 
+    gap: 18px; 
+    padding: 18px; 
+    min-height: 100vh;
+    position: relative;
+  }
+  
+  /* Animated background elements */
+  .bg-orb {
+    position: fixed;
+    border-radius: 50%;
+    filter: blur(60px);
+    opacity: 0.1;
+    z-index: -1;
+  }
+  
+  .orb-1 {
+    width: 300px;
+    height: 300px;
+    background: var(--neon);
+    top: 10%;
+    left: 5%;
+    animation: float 15s ease-in-out infinite;
+  }
+  
+  .orb-2 {
+    width: 200px;
+    height: 200px;
+    background: var(--accent);
+    bottom: 10%;
+    right: 5%;
+    animation: float 12s ease-in-out infinite reverse;
+  }
+  
+  @keyframes float {
+    0%, 100% { transform: translateY(0) translateX(0); }
+    50% { transform: translateY(-20px) translateX(10px); }
+  }
+  
+  /* Sidebar */
+  .sidebar {
+    width: 360px; 
+    min-width: 260px; 
+    background: linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));
+    border-radius: 12px; 
+    padding: 18px; 
+    display: flex; 
+    flex-direction: column; 
+    gap: 14px;
+    box-shadow: 0 12px 40px rgba(2,8,23,0.6); 
+    border: 1px solid rgba(255,255,255,0.03);
+    z-index: 10;
+    backdrop-filter: blur(10px);
+    max-height: calc(100vh - 36px);
+    overflow-y: auto;
+  }
+  
+  .brand {
+    display: flex; 
+    align-items: center; 
+    gap: 12px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid rgba(255,255,255,0.05);
+  }
+  
+  .logo {
+    width: 56px; 
+    height: 56px; 
+    border-radius: 12px; 
+    background: linear-gradient(135deg, var(--neon), var(--accent));
+    display: flex; 
+    align-items: center; 
+    justify-content: center; 
+    color: #001; 
+    font-weight: 800;
+    box-shadow: 0 12px 30px rgba(0,255,236,0.08), 0 6px 12px rgba(123,97,255,0.06);
+    position: relative;
+    overflow: hidden;
+  }
+  
+  .logo::after {
+    content: '';
+    position: absolute;
+    top: -50%;
+    left: -50%;
+    width: 200%;
+    height: 200%;
+    background: linear-gradient(
+      to bottom right,
+      rgba(255,255,255,0) 0%,
+      rgba(255,255,255,0.1) 50%,
+      rgba(255,255,255,0) 100%
+    );
+    transform: rotate(30deg);
+    animation: shine 3s infinite linear;
+  }
+  
+  @keyframes shine {
+    0% { transform: translateX(-100%) translateY(-100%) rotate(30deg); }
+    100% { transform: translateX(100%) translateY(100%) rotate(30deg); }
+  }
+  
+  .title { 
+    margin: 0; 
+    font-size: 1.05rem;
+    background: linear-gradient(90deg, var(--neon), var(--accent));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+  
+  .subtitle { 
+    margin: 0; 
+    color: var(--muted); 
+    font-size: 0.86rem; 
+  }
+  
+  .card {
+    background: linear-gradient(180deg, rgba(255,255,255,0.015), rgba(255,255,255,0.01));
+    padding: 12px; 
+    border-radius: 8px; 
+    border: 1px solid rgba(255,255,255,0.02);
+    transition: all 0.3s ease;
+  }
+  
+  .card:hover {
+    border-color: rgba(255,255,255,0.05);
+    box-shadow: 0 8px 25px rgba(0,0,0,0.15);
+  }
+  
+  .controls { 
+    display: flex; 
+    flex-direction: column; 
+    gap: 8px; 
+  }
+  
+  .row { 
+    display: flex; 
+    gap: 8px; 
+    align-items: center; 
+    flex-wrap: wrap; 
+  }
+  
+  .btn {
+    background: linear-gradient(90deg, var(--neon), var(--accent)); 
+    border: none; 
+    color: #001;
+    padding: 10px 12px; 
+    border-radius: 10px; 
+    font-weight: 700; 
+    cursor: pointer;
+    transition: transform .12s ease, box-shadow .12s, opacity .2s; 
+    box-shadow: 0 8px 22px rgba(0,255,236,0.06);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: 1;
+    justify-content: center;
+    min-width: 0;
+    overflow: hidden;
+    position: relative;
+  }
+  
+  .btn::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: -100%;
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.2), transparent);
+    transition: left 0.5s;
+  }
+  
+  .btn:hover::before {
+    left: 100%;
+  }
+  
+  .btn:active { 
+    transform: translateY(1px); 
+  }
+  
+  .btn.ghost { 
+    background: transparent; 
+    color: var(--neon); 
+    border: 1px solid rgba(0,255,236,0.08); 
+  }
+  
+  .btn.ghost:hover {
+    background: rgba(0,255,236,0.05);
+  }
+  
+  .small { 
+    padding: 8px 10px; 
+    font-size: 0.9rem; 
+  }
+  
+  .infoLine { 
+    display: flex; 
+    justify-content: space-between; 
+    color: var(--muted); 
+    font-size: 0.92rem; 
+  }
+  
+  .legend { 
+    display: flex; 
+    gap: 8px; 
+    flex-wrap: wrap; 
+    margin-top: 8px; 
+  }
+  
+  .legend .item { 
+    display: flex; 
+    align-items: center; 
+    gap: 8px; 
+    font-size: 0.85rem; 
+    color: var(--muted); 
+  }
+  
+  .dot { 
+    width: 12px; 
+    height: 12px; 
+    border-radius: 3px; 
+    display: inline-block; 
+  }
+  
+  .main { 
+    flex: 1; 
+    display: flex; 
+    flex-direction: column; 
+    gap: 12px; 
+    min-width: 300px; 
+  }
+  
+  .canvasWrap { 
+    background: linear-gradient(180deg, rgba(255,255,255,0.01), transparent);
+    border-radius: 12px; 
+    position: relative; 
+    overflow: hidden; 
+    padding: 10px;
+    border: 1px solid rgba(255,255,255,0.03); 
+    box-shadow: 0 18px 50px rgba(2,8,23,0.6);
+    flex: 1;
+    display: flex;
+  }
+  
+  canvas { 
+    display: block; 
+    width: 100%; 
+    height: 100%; 
+    border-radius: 8px; 
+    background: transparent;
+    cursor: crosshair;
+  }
+  
+  .panel { 
+    display: flex; 
+    gap: 12px; 
+    align-items: center; 
+    justify-content: space-between; 
+    background: rgba(255,255,255,0.02);
+    border-radius: 8px;
+    padding: 12px;
+    border: 1px solid rgba(255,255,255,0.03);
+  }
+  
+  .nodes-list { 
+    display: flex; 
+    gap: 8px; 
+    flex-wrap: wrap; 
+    max-width: 70%;
+    overflow-x: auto;
+    padding: 4px;
+  }
+  
+  .chip { 
+    background: rgba(255,255,255,0.02); 
+    padding: 8px 10px; 
+    border-radius: 999px; 
+    border: 1px solid rgba(255,255,255,0.02);
+    font-size: 0.86rem; 
+    color: var(--muted); 
+    cursor: pointer; 
+    transition: transform .12s, background .2s, color .2s;
+    white-space: nowrap;
+  }
+  
+  .chip:hover { 
+    transform: translateY(-4px); 
+    color: #fff;
+    background: rgba(255,255,255,0.05);
+  }
+  
+  .chip.active {
+    background: rgba(0,255,236,0.1);
+    color: var(--neon);
+    border-color: rgba(0,255,236,0.2);
+  }
+  
+  .tooltip { 
+    position: absolute; 
+    pointer-events: none; 
+    background: linear-gradient(180deg, rgba(0,0,0,0.6), rgba(0,0,0,0.35));
+    border: 1px solid rgba(255,255,255,0.06); 
+    padding: 8px 10px; 
+    border-radius: 8px; 
+    font-size: 0.85rem;
+    color: #e8fbff; 
+    transform: translate(-50%, -120%); 
+    white-space: nowrap; 
+    display: none;
+    box-shadow: 0 8px 28px rgba(2,8,23,0.6); 
+    z-index: 30;
+    backdrop-filter: blur(10px);
+  }
+  
+  .bgPulse { 
+    position: absolute; 
+    left: -20%; 
+    top: -20%; 
+    width: 140%; 
+    height: 160%; 
+    opacity: 0.06;
+    background: radial-gradient(800px 400px at 30% 20%, var(--accent), transparent 8%), 
+                radial-gradient(600px 300px at 70% 80%, var(--neon), transparent 6%);
+    pointer-events: none; 
+    mix-blend-mode: screen; 
+  }
+  
+  .topControls { 
+    position: absolute; 
+    right: 18px; 
+    top: 18px; 
+    z-index: 40; 
+    display: flex; 
+    gap: 8px; 
+    align-items: center;
+    background: rgba(2,8,23,0.7);
+    padding: 8px 12px;
+    border-radius: 10px;
+    border: 1px solid rgba(255,255,255,0.05);
+    backdrop-filter: blur(10px);
+  }
+  
+  .select, .toggle { 
+    background: rgba(255,255,255,0.03); 
+    border: 1px solid rgba(255,255,255,0.04); 
+    color: var(--muted);
+    padding: 8px; 
+    border-radius: 8px; 
+    font-weight: 600;
+    cursor: pointer;
+  }
+  
+  .viewLabel { 
+    font-size: 0.85rem; 
+    color: var(--muted); 
+    margin-right: 6px; 
+  }
+  
+  .legendIcon { 
+    width: 28px; 
+    height: 28px; 
+    border-radius: 6px; 
+    display: inline-flex; 
+    align-items: center; 
+    justify-content: center; 
+    font-size: 16px; 
+  }
+  
+  .trafficLegend { 
+    display: flex; 
+    gap: 6px; 
+    align-items: center; 
+  }
+  
+  .modal {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(2,8,23,0.8);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 100;
+    backdrop-filter: blur(5px);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.3s ease;
+  }
+  
+  .modal.active {
+    opacity: 1;
+    pointer-events: all;
+  }
+  
+  .modal-content {
+    background: linear-gradient(180deg, var(--bg1), var(--bg2));
+    border-radius: 12px;
+    padding: 24px;
+    max-width: 500px;
+    width: 90%;
+    border: 1px solid rgba(255,255,255,0.05);
+    box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+    transform: translateY(20px);
+    transition: transform 0.3s ease;
+  }
+  
+  .modal.active .modal-content {
+    transform: translateY(0);
+  }
+  
+  .modal-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 16px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid rgba(255,255,255,0.05);
+  }
+  
+  .modal-title {
+    font-size: 1.2rem;
+    font-weight: 700;
+    color: var(--neon);
+  }
+  
+  .close-modal {
+    background: none;
+    border: none;
+    color: var(--muted);
+    font-size: 1.5rem;
+    cursor: pointer;
+    transition: color 0.2s;
+  }
+  
+  .close-modal:hover {
+    color: var(--neon);
+  }
+  
+  .form-group {
+    margin-bottom: 16px;
+  }
+  
+  .form-label {
+    display: block;
+    margin-bottom: 6px;
+    color: var(--muted);
+    font-size: 0.9rem;
+  }
+  
+  .form-input, .form-select {
+    width: 100%;
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: rgba(255,255,255,0.03);
+    border: 1px solid rgba(255,255,255,0.05);
+    color: #fff;
+    font-family: inherit;
+  }
+  
+  .form-input:focus, .form-select:focus {
+    outline: none;
+    border-color: var(--neon);
+  }
+  
+  .form-actions {
+    display: flex;
+    gap: 10px;
+    justify-content: flex-end;
+    margin-top: 20px;
+  }
+  
+  .stats-panel {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+    margin-top: 12px;
+  }
+  
+  .stat-card {
+    background: rgba(255,255,255,0.02);
+    border-radius: 8px;
+    padding: 10px;
+    text-align: center;
+    border: 1px solid rgba(255,255,255,0.03);
+  }
+  
+  .stat-value {
+    font-size: 1.2rem;
+    font-weight: 700;
+    color: var(--neon);
+    margin-bottom: 4px;
+  }
+  
+  .stat-label {
+    font-size: 0.8rem;
+    color: var(--muted);
+  }
+  
+  .algorithm-progress {
+    margin-top: 12px;
+    background: rgba(255,255,255,0.02);
+    border-radius: 8px;
+    padding: 10px;
+    border: 1px solid rgba(255,255,255,0.03);
+  }
+  
+  .progress-bar {
+    height: 6px;
+    background: rgba(255,255,255,0.05);
+    border-radius: 3px;
+    overflow: hidden;
+    margin-top: 8px;
+  }
+  
+  .progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--neon), var(--accent));
+    border-radius: 3px;
+    width: 0%;
+    transition: width 0.3s ease;
+  }
+  
+  .context-menu {
+    position: absolute;
+    background: linear-gradient(180deg, var(--bg1), var(--bg2));
+    border-radius: 8px;
+    padding: 8px 0;
+    border: 1px solid rgba(255,255,255,0.05);
+    box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+    z-index: 50;
+    display: none;
+    backdrop-filter: blur(10px);
+  }
+  
+  .context-menu.active {
+    display: block;
+  }
+  
+  .context-item {
+    padding: 8px 16px;
+    cursor: pointer;
+    transition: background 0.2s;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.9rem;
+  }
+  
+  .context-item:hover {
+    background: rgba(255,255,255,0.05);
+  }
+  
+  .context-divider {
+    height: 1px;
+    background: rgba(255,255,255,0.05);
+    margin: 4px 0;
+  }
+  
+  .notification {
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    background: linear-gradient(90deg, var(--neon), var(--accent));
+    color: #001;
+    padding: 12px 16px;
+    border-radius: 8px;
+    font-weight: 600;
+    box-shadow: 0 8px 25px rgba(0,255,236,0.2);
+    transform: translateX(150%);
+    transition: transform 0.3s ease;
+    z-index: 100;
+  }
+  
+  .notification.active {
+    transform: translateX(0);
+  }
+  
+  .search-box {
+    position: absolute;
+    top: 18px;
+    left: 18px;
+    z-index: 40;
+    background: rgba(2,8,23,0.7);
+    padding: 8px 12px;
+    border-radius: 10px;
+    border: 1px solid rgba(255,255,255,0.05);
+    backdrop-filter: blur(10px);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  
+  .search-input {
+    background: transparent;
+    border: none;
+    color: #fff;
+    width: 200px;
+    font-family: inherit;
+  }
+  
+  .search-input:focus {
+    outline: none;
+  }
+  
+  .search-input::placeholder {
+    color: var(--muted);
+  }
+  
+  @media (max-width: 880px) {
+    body { padding: 12px; gap: 12px; }
+    .sidebar { display: none; }
+    .nodes-list { max-width: 60%; }
+  }
+  
+  /* Satellite-ish texture (subtle) */
+  .satTexture { 
+    background-image:
+      radial-gradient(circle at 20% 20%, rgba(255,255,255,0.02), transparent 2%),
+      radial-gradient(circle at 80% 70%, rgba(255,255,255,0.01), transparent 2%); 
+  }
+  
+  /* Minimal view tweak */
+  .minimalGrid { 
+    background: linear-gradient(180deg, rgba(255,255,255,0.005), transparent); 
+  }
+  
+  /* Traffic view */
+  .trafficOverlay {
+    background: 
+      radial-gradient(circle at 30% 40%, rgba(255,100,100,0.03), transparent 15%),
+      radial-gradient(circle at 70% 60%, rgba(255,200,100,0.02), transparent 15%);
+  }
+</style>
+</head>
+<body>
+
+<!-- Background orbs -->
+<div class="bg-orb orb-1"></div>
+<div class="bg-orb orb-2"></div>
+
+<!-- Context Menu -->
+<div class="context-menu" id="contextMenu">
+  <div class="context-item" data-action="info"><i class="fas fa-info-circle"></i> Node Info</div>
+  <div class="context-item" data-action="set-start"><i class="fas fa-play"></i> Set as Start</div>
+  <div class="context-item" data-action="set-end"><i class="fas fa-flag-checkered"></i> Set as End</div>
+  <div class="context-divider"></div>
+  <div class="context-item" data-action="connect"><i class="fas fa-link"></i> Connect Nodes</div>
+  <div class="context-item" data-action="disconnect"><i class="fas fa-unlink"></i> Disconnect Nodes</div>
+  <div class="context-divider"></div>
+  <div class="context-item" data-action="delete"><i class="fas fa-trash"></i> Delete Node</div>
+</div>
+
+<!-- Node Editor Modal -->
+<div class="modal" id="nodeModal">
+  <div class="modal-content">
+    <div class="modal-header">
+      <h3 class="modal-title">Edit Node</h3>
+      <button class="close-modal">&times;</button>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Node Label</label>
+      <input type="text" class="form-input" id="nodeLabel" placeholder="Enter node label">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Node Type</label>
+      <select class="form-select" id="nodeType">
+        <!-- Options will be populated by JS -->
+      </select>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Traffic Level</label>
+      <input type="range" class="form-input" id="nodeTraffic" min="0" max="100" value="0">
+      <div style="display: flex; justify-content: space-between; font-size: 0.8rem; color: var(--muted); margin-top: 5px;">
+        <span>Low</span><span id="trafficValue">0%</span><span>High</span>
+      </div>
+    </div>
+    <div class="form-actions">
+      <button class="btn ghost" id="cancelNodeEdit">Cancel</button>
+      <button class="btn" id="saveNodeEdit">Save Changes</button>
+    </div>
+  </div>
+</div>
+
+<!-- Algorithm Settings Modal -->
+<div class="modal" id="algoModal">
+  <div class="modal-content">
+    <div class="modal-header">
+      <h3 class="modal-title">Algorithm Settings</h3>
+      <button class="close-modal">&times;</button>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Algorithm</label>
+      <select class="form-select" id="algoType">
+        <option value="dijkstra">Dijkstra's Algorithm</option>
+        <option value="astar">A* Search</option>
+        <option value="bfs">Breadth-First Search</option>
+        <option value="dfs">Depth-First Search</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Animation Speed</label>
+      <input type="range" class="form-input" id="animSpeed" min="1" max="10" value="5">
+      <div style="display: flex; justify-content: space-between; font-size: 0.8rem; color: var(--muted); margin-top: 5px;">
+        <span>Slow</span><span id="speedValue">Medium</span><span>Fast</span>
+      </div>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Heuristic Weight (A*)</label>
+      <input type="range" class="form-input" id="heuristicWeight" min="1" max="10" value="5" disabled>
+      <div style="display: flex; justify-content: space-between; font-size: 0.8rem; color: var(--muted); margin-top: 5px;">
+        <span>Low</span><span id="weightValue">5</span><span>High</span>
+      </div>
+    </div>
+    <div class="form-actions">
+      <button class="btn ghost" id="cancelAlgoSettings">Cancel</button>
+      <button class="btn" id="saveAlgoSettings">Apply Settings</button>
+    </div>
+  </div>
+</div>
+
+<!-- Notification -->
+<div class="notification" id="notification"></div>
+
+<aside class="sidebar">
+  <div class="brand">
+    <div class="logo">PF</div>
+    <div>
+      <h2 class="title">PathFinder 2.0</h2>
+      <p class="subtitle">Advanced Network Visualization</p>
+    </div>
+  </div>
+
+  <div class="card controls">
+    <div class="row">
+      <button id="autoBuild" class="btn small"><i class="fas fa-magic"></i> Auto Build</button>
+      <button id="clearAll" class="btn ghost small"><i class="fas fa-trash"></i> Reset</button>
+    </div>
+
+    <div class="row">
+      <button id="setStart" class="btn"><i class="fas fa-play"></i> Set Start</button>
+      <button id="setEnd" class="btn"><i class="fas fa-flag-checkered"></i> Set End</button>
+      <button id="runAlgo" class="btn ghost"><i class="fas fa-rocket"></i> Run Algorithm</button>
+    </div>
+
+    <div class="row">
+      <button id="stepAlgo" class="btn small"><i class="fas fa-step-forward"></i> Step</button>
+      <button id="playPath" class="btn small"><i class="fas fa-play-circle"></i> Play</button>
+      <button id="pauseAnim" class="btn ghost small"><i class="fas fa-pause"></i> Pause</button>
+    </div>
+
+    <div class="card" style="margin-top:8px">
+      <div class="infoLine"><span>Start:</span><span id="startLabel">—</span></div>
+      <div class="infoLine"><span>End:</span><span id="endLabel">—</span></div>
+      <div class="infoLine"><span>Distance:</span><span id="distLabel">—</span></div>
+    </div>
+
+    <div class="stats-panel">
+      <div class="stat-card">
+        <div class="stat-value" id="nodeCount">0</div>
+        <div class="stat-label">Nodes</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value" id="edgeCount">0</div>
+        <div class="stat-label">Edges</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value" id="algoTime">0ms</div>
+        <div class="stat-label">Time</div>
+      </div>
+    </div>
+
+    <div class="algorithm-progress">
+      <div class="infoLine">
+        <span>Algorithm Progress</span>
+        <span id="progressPercent">0%</span>
+      </div>
+      <div class="progress-bar">
+        <div class="progress-fill" id="progressFill"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div style="font-weight:700;color:var(--muted)">Legend</div>
+      <div class="legend" style="margin-top:8px" id="legendIcons">
+        <!-- icons will be injected -->
+      </div>
+    </div>
+
+    <div class="card">
+      <div style="font-weight:700;color:var(--muted)">Manual Setup</div>
+      <div class="row" style="margin-top:8px">
+        <button id="connectMode" class="btn small"><i class="fas fa-link"></i> Connect Nodes</button>
+        <button id="exitConnect" class="btn ghost small"><i class="fas fa-times"></i> Exit</button>
+        <button id="addNodeBtn" class="btn small"><i class="fas fa-plus"></i> Add Node</button>
+        <label style="display:flex;align-items:center;gap:8px;margin-left:6px">
+          <input type="checkbox" id="autoConnect"/> <span style="font-size:0.85rem;color:var(--muted)">Auto-Connect</span>
+        </label>
+      </div>
+      <div style="font-size:0.8rem;color:var(--muted);margin-top:6px">
+        Double-click to add node, right-click for options, or use Manual Setup to connect paths.
+      </div>
+    </div>
+
+    <div style="margin-top:auto;color:var(--muted);font-size:0.86rem">
+      Tips:
+      <ul style="padding-left:18px;margin:6px 0 0 0;color:var(--muted)">
+        <li>Double-click to add node</li>
+        <li>Right-click node for options</li>
+        <li>Drag nodes to reposition</li>
+        <li>Use search to find nodes</li>
+      </ul>
+    </div>
+  </div>
+</aside>
+
+<main class="main">
+  <div class="canvasWrap" id="canvasWrap">
+    <div class="bgPulse"></div>
+
+    <!-- Search box -->
+    <div class="search-box">
+      <i class="fas fa-search" style="color: var(--muted);"></i>
+      <input type="text" class="search-input" id="searchInput" placeholder="Search nodes...">
+    </div>
+
+    <!-- top controls (view selector & toggles) -->
+    <div class="topControls">
+      <label class="viewLabel">View</label>
+      <select id="viewSelect" class="select" title="Map view">
+        <option value="neon">Neon Grid</option>
+        <option value="satellite">Satellite</option>
+        <option value="traffic">Traffic</option>
+        <option value="dark">Dark Mode</option>
+        <option value="minimal">Minimal Grid</option>
+      </select>
+
+      <label style="display:flex;align-items:center;gap:6px;margin-left:6px">
+        <input id="showIcons" type="checkbox" checked/> <span style="font-size:0.85rem;color:var(--muted)">Icons</span>
+      </label>
+      
+      <button id="algoSettings" class="btn ghost small" style="margin-left: 6px;">
+        <i class="fas fa-cog"></i> Settings
+      </button>
+    </div>
+
+    <canvas id="map"></canvas>
+    <div id="tooltip" class="tooltip" aria-hidden="true"></div>
+  </div>
+
+  <div class="panel">
+    <div class="nodes-list" id="nodesList"></div>
+    <div style="text-align:right;color:var(--muted)">
+      <div style="font-weight:700">Controls</div>
+      <div style="font-size:0.86rem;color:var(--muted)">Right-click nodes for options</div>
+    </div>
+  </div>
+</main>
+
+<script>
+/* --------- Enhanced PathFinder 2.0 JS ---------
+   - All four algorithms now working: Dijkstra, A*, BFS, DFS
+   - Advanced features: multiple algorithms, node editing, search, context menu
+   - Improved visuals: animations, glow effects, better styling
+   - Enhanced UX: notifications, progress bars, stats panel
+   - Satellite view improvements with realistic textures
+-------------------------------------------------------------------------*/
+
+const canvas = document.getElementById('map'), 
+      ctx = canvas.getContext('2d'), 
+      wrap = canvas.parentElement, 
+      tooltip = document.getElementById('tooltip');
+const viewSelect = document.getElementById('viewSelect'), 
+      showIconsCheckbox = document.getElementById('showIcons'), 
+      canvasWrap = document.getElementById('canvasWrap');
+const startLabel = document.getElementById('startLabel'), 
+      endLabel = document.getElementById('endLabel'), 
+      distLabel = document.getElementById('distLabel'), 
+      nodesList = document.getElementById('nodesList');
+const legendIconsDiv = document.getElementById('legendIcons');
+const contextMenu = document.getElementById('contextMenu');
+const nodeModal = document.getElementById('nodeModal');
+const algoModal = document.getElementById('algoModal');
+const notification = document.getElementById('notification');
+const searchInput = document.getElementById('searchInput');
+
+// Stats elements
+const nodeCountEl = document.getElementById('nodeCount');
+const edgeCountEl = document.getElementById('edgeCount');
+const algoTimeEl = document.getElementById('algoTime');
+const progressPercent = document.getElementById('progressPercent');
+const progressFill = document.getElementById('progressFill');
+
+// Manual add node UI elements
+const addNodeBtn = document.getElementById('addNodeBtn');
+const autoConnectEl = document.getElementById('autoConnect');
+
+
+function fitCanvas() { 
+  canvas.width = wrap.clientWidth - 20; 
+  canvas.height = wrap.clientHeight - 20;
+}
+fitCanvas(); 
+window.addEventListener('resize', () => { fitCanvas(); redraw(); });
+
+// Data structures
+let nodes = {}, 
+    adjacency = {}, 
+    nodeRadius = 22, 
+    dragging = null, 
+    lastSelected = null, 
+    mode = 'idle';
+let startNode = null, 
+    endNode = null, 
+    distances = {}, 
+    prev = {}, 
+    visitedSet = new Set(), 
+    frontierSet = new Set();
+let algoSteps = [], 
+    stepIndex = 0, 
+    pathResult = [], 
+    animPlaying = false, 
+    animTicker = null, 
+    animMarker = {t:0, seg:0, pts:[]}, 
+    idCounter = 0;
+let contextNode = null; // Node for context menu
+let selectedAlgorithm = 'dijkstra';
+let animationSpeed = 5;
+let heuristicWeight = 5;
+
+// Node types and icons (emoji)
+const NODE_TYPES = [
+  {key:'Office', icon:'🏢', color: '#4FC3F7'},
+  {key:'Temple', icon:'🛕', color: '#FFB74D'},
+  {key:'Hospital', icon:'🏥', color: '#E57373'},
+  {key:'University', icon:'🏫', color: '#BA68C8'},
+  {key:'Park', icon:'🌳', color: '#81C784'},
+  {key:'Stadium', icon:'🏟', color: '#FFD54F'},
+  {key:'Library', icon:'📚', color: '#4DB6AC'},
+  {key:'Market', icon:'🛍', color: '#FF8A65'},
+  {key:'Bridge', icon:'🌉', color: '#7986CB'},
+  {key:'Harbor', icon:'⚓', color: '#4DD0E1'},
+  {key:'Mall', icon:'🏬', color: '#F06292'},
+  {key:'Station', icon:'🚉', color: '#A1887F'}
+];
+const nodeTypeMap = {}; 
+NODE_TYPES.forEach(nt => nodeTypeMap[nt.key] = nt);
+
+// Populate node type selector in modal
+const nodeTypeSelect = document.getElementById('nodeType');
+NODE_TYPES.forEach(nt => {
+  const option = document.createElement('option');
+  option.value = nt.key;
+  option.textContent = `${nt.icon} ${nt.key}`;
+  nodeTypeSelect.appendChild(option);
+});
+
+// Make legend
+function injectLegend(){
+  legendIconsDiv.innerHTML='';
+  NODE_TYPES.slice(0,8).forEach(nt=>{
+    const d=document.createElement('div'); d.className='item';
+    const iconWrap=document.createElement('div'); 
+    iconWrap.className='legendIcon'; 
+    iconWrap.innerHTML=nt.icon;
+    iconWrap.style.background=`linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01))`;
+    iconWrap.style.border = `1px solid ${nt.color}40`;
+    d.appendChild(iconWrap);
+    const label=document.createElement('div'); 
+    label.innerText=nt.key; 
+    label.style.color='var(--muted)';
+    d.appendChild(label);
+    legendIconsDiv.appendChild(d);
+  });
+}
+injectLegend();
+
+// helpers
+function generateId(){idCounter++;const c=String.fromCharCode(64+((idCounter-1)%26)+1),n=Math.floor((idCounter-1)/26)+1;return c+(n>1?n:'');}
+function sampleLabels(){return NODE_TYPES.map(n=>n.key);}
+
+// Graph operations
+function addNode(id,x,y,label,type,traffic=0){
+  nodes[id]={x,y,label:label||id,type:type||NODE_TYPES[Math.floor(Math.random()*NODE_TYPES.length)].key,traffic};
+  adjacency[id]=adjacency[id]||{};
+  updateStats();
+  refreshNodeChips();
+  redraw();
+}
+
+function addEdge(a,b,w=1,congestion=0){
+  adjacency[a]=adjacency[a]||{};
+  adjacency[b]=adjacency[b]||{};
+  adjacency[a][b]=w;
+  adjacency[b][a]=w;
+  // store a simulated 'traffic' factor 0..1
+  adjacency[a][b+'_traffic']=congestion; 
+  adjacency[b][a+'_traffic']=congestion;
+  updateStats();
+  redraw();
+}
+
+function removeNode(id) {
+  if (!nodes[id]) return;
+  
+  // Remove from start/end if set
+  if (startNode === id) startNode = null;
+  if (endNode === id) endNode = null;
+  
+  // Remove all edges connected to this node
+  for (let neighbor in adjacency[id]) {
+    if (adjacency[neighbor]) {
+      delete adjacency[neighbor][id];
+      delete adjacency[neighbor][id + '_traffic'];
+    }
+  }
+  
+  // Remove the node itself
+  delete nodes[id];
+  delete adjacency[id];
+  
+  updateStats();
+  updateLabels();
+  refreshNodeChips();
+  redraw();
+  showNotification(`Node ${id} deleted`);
+}
+
+function removeEdge(a, b) {
+  if (!adjacency[a] || !adjacency[b]) return;
+  
+  delete adjacency[a][b];
+  delete adjacency[b][a];
+  delete adjacency[a][b + '_traffic'];
+  delete adjacency[b][a + '_traffic'];
+  
+  updateStats();
+  redraw();
+  showNotification(`Edge between ${a} and ${b} removed`);
+}
+
+function clearGraph(){
+  nodes={};
+  adjacency={};
+  startNode=endNode=null;
+  visitedSet.clear();
+  frontierSet.clear();
+  distances={};
+  prev={};
+  algoSteps=[];
+  stepIndex=0;
+  pathResult=[];
+  animPlaying=false;
+  startLabel.innerText=endLabel.innerText=distLabel.innerText='—';
+  updateStats();
+  refreshNodeChips();
+  redraw();
+  showNotification('Graph cleared');
+}
+
+function updateStats() {
+  nodeCountEl.textContent = Object.keys(nodes).length;
+  
+  let edgeCount = 0;
+  for (let node in adjacency) {
+    for (let neighbor in adjacency[node]) {
+      if (!neighbor.includes('_traffic') && node < neighbor) {
+        edgeCount++;
+      }
+    }
+  }
+  edgeCountEl.textContent = edgeCount;
+}
+
+function refreshNodeChips(){
+  nodesList.innerHTML='';
+  for(let id in nodes){
+    const c=document.createElement('div');
+    c.className='chip';
+    if (id === startNode) c.classList.add('active');
+    c.innerText=(showIconsCheckbox.checked? (nodeTypeMap[nodes[id].type].icon + ' ') : '') + nodes[id].label;
+    c.onclick=()=>{showNodeInfo(id);};
+    nodesList.appendChild(c);
+  }
+}
+
+// drawing helpers / views
+let currentView='neon';
+viewSelect.addEventListener('change',()=>{
+  currentView=viewSelect.value;
+  applyView();
+  redraw();
+});
+showIconsCheckbox.addEventListener('change',()=>{
+  refreshNodeChips();
+  redraw();
+});
+
+function applyView(){
+  // apply small wrapper-level CSS tweaks to simulate view
+  canvasWrap.classList.remove('satTexture','minimalGrid', 'trafficOverlay');
+  if(currentView==='satellite'){ 
+    canvasWrap.classList.add('satTexture'); 
+    canvas.style.opacity=1; 
+  }
+  if(currentView==='minimal'){ 
+    canvasWrap.classList.add('minimalGrid'); 
+  }
+  if(currentView==='traffic') {
+    canvasWrap.classList.add('trafficOverlay');
+  }
+  // other view-specific logic handled during draw
+}
+
+// grid & background
+function drawGrid(){
+  const w=canvas.width, h=canvas.height; 
+  ctx.clearRect(0,0,w,h);
+  
+  // Background gradient variations based on view
+  if (currentView === 'dark') {
+    const gradient = ctx.createLinearGradient(0, 0, w, h);
+    gradient.addColorStop(0, '#020c1a');
+    gradient.addColorStop(1, '#031226');
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, w, h);
+  } else if (currentView === 'satellite') {
+    // Satellite view background
+    const gradient = ctx.createRadialGradient(w/2, h/2, 0, w/2, h/2, Math.max(w, h)/2);
+    gradient.addColorStop(0, '#0a1929');
+    gradient.addColorStop(1, '#051a33');
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, w, h);
+  } else {
+    // Default neon background
+    const gradient = ctx.createLinearGradient(0, 0, w, h);
+    gradient.addColorStop(0, 'rgba(3,18,38,0.8)');
+    gradient.addColorStop(1, 'rgba(5,26,51,0.9)');
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, w, h);
+  }
+
+  // Draw grid lines (less intrusive for satellite/minimal)
+  ctx.save();
+  let spacing = (currentView==='minimal') ? 120 : 60;
+  let alpha = (currentView==='satellite') ? 0.03 : (currentView==='minimal' ? 0.02 : 0.02);
+  ctx.strokeStyle = `rgba(255,255,255,${alpha})`;
+  ctx.lineWidth = 1;
+  for(let x=0;x<w;x+=spacing){ 
+    ctx.beginPath(); 
+    ctx.moveTo(x,0); 
+    ctx.lineTo(x,h); 
+    ctx.stroke(); 
+  }
+  for(let y=0;y<h;y+=spacing){ 
+    ctx.beginPath(); 
+    ctx.moveTo(0,y); 
+    ctx.lineTo(w,y); 
+    ctx.stroke(); 
+  }
+  ctx.restore();
+
+  // if satellite view, draw subtle faux "satellite" texture on canvas
+  if(currentView==='satellite'){
+    ctx.save();
+    // Add some "land" areas
+    const landGradient = ctx.createRadialGradient(w*0.3, h*0.3, 0, w*0.3, h*0.3, 200);
+    landGradient.addColorStop(0, 'rgba(20,40,20,0.1)');
+    landGradient.addColorStop(1, 'transparent');
+    ctx.fillStyle = landGradient;
+    ctx.fillRect(0, 0, w, h);
+    
+    // Add water areas
+    const waterGradient = ctx.createRadialGradient(w*0.7, h*0.7, 0, w*0.7, h*0.7, 250);
+    waterGradient.addColorStop(0, 'rgba(10,30,50,0.1)');
+    waterGradient.addColorStop(1, 'transparent');
+    ctx.fillStyle = waterGradient;
+    ctx.fillRect(0, 0, w, h);
+    
+    // Add cloud-like patterns
+    for(let i=0;i<150;i++){
+      const rx = Math.random()*w, ry=Math.random()*h, r = Math.random()*3;
+      ctx.globalAlpha = 0.03*Math.random(); 
+      ctx.fillStyle = '#a0c0d0'; 
+      ctx.beginPath(); 
+      ctx.arc(rx,ry,r,0,Math.PI*2); 
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+  
+  // For traffic view, add some traffic flow indicators
+  if (currentView === 'traffic') {
+    ctx.save();
+    ctx.globalAlpha = 0.1;
+    for (let u in adjacency) {
+      for (let vKey in adjacency[u]) {
+        if(String(vKey).includes('_traffic')) continue;
+        const v = vKey;
+        if (nodes[u] && nodes[v]) {
+          const A = nodes[u], B = nodes[v];
+          const t = adjacency[u][v+'_traffic'] || 0;
+          
+          if (t > 0.3) {
+            // Draw flowing dots along the edge to simulate traffic
+            const segments = Math.floor(Math.sqrt((B.x-A.x)**2 + (B.y-A.y)**2) / 20);
+            for (let i = 0; i < segments; i++) {
+              const progress = (i / segments + Date.now()/5000) % 1;
+              const x = A.x + (B.x - A.x) * progress;
+              const y = A.y + (B.y - A.y) * progress;
+              
+              ctx.fillStyle = t > 0.7 ? '#ff6b6b' : t > 0.4 ? '#ffd166' : '#6ee7b7';
+              ctx.beginPath();
+              ctx.arc(x, y, 2 + t * 3, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+        }
+      }
+    }
+    ctx.restore();
+  }
+}
+
+// edge color based on traffic / path highlight
+function edgeColorFor(a,b){
+  if(pathResult.includes(a) && pathResult.includes(b)) 
+    return 'rgba(123,97,255,0.95)'; // path color
+  
+  if(currentView==='traffic'){
+    const t = adjacency[a] && adjacency[a][b+'_traffic'] ? adjacency[a][b+'_traffic'] : 0;
+    if (t > 0.7) return 'rgba(255,107,107,0.95)';
+    if (t > 0.4) return 'rgba(255,209,102,0.95)';
+    return 'rgba(110,231,183,0.95)';
+  }
+  
+  // default neon edge
+  return 'rgba(52,90,111,0.95)';
+}
+
+// main redraw
+function redraw(){
+  drawGrid();
+
+  // draw edges
+  for(let u in adjacency){
+    for(let vKey in adjacency[u]){
+      // skip traffic meta keys
+      if(String(vKey).includes('_traffic')) continue;
+      const v=vKey;
+      if(u<v && nodes[u] && nodes[v]){
+        const A=nodes[u], B=nodes[v];
+        let stroke = edgeColorFor(u,v);
+        ctx.beginPath(); 
+        ctx.moveTo(A.x,A.y); 
+        ctx.lineTo(B.x,B.y);
+        ctx.strokeStyle=stroke; 
+        ctx.lineWidth=3;
+        ctx.shadowBlur = (stroke.includes('255')? 14 : 6); 
+        ctx.shadowColor = stroke; 
+        ctx.stroke(); 
+        ctx.shadowBlur=0;
+        
+        // weight label
+        ctx.fillStyle='rgba(230,250,255,0.95)'; 
+        ctx.font='12px Inter';
+        ctx.fillText(adjacency[u][v], (A.x+B.x)/2 + 8, (A.y+B.y)/2 - 6);
+      }
+    }
+  }
+
+  // draw nodes
+  for(let id in nodes){
+    const n=nodes[id];
+    const nodeType = nodeTypeMap[n.type] || {color: '#00ffec'};
+    
+    // determine glow color
+    let glow = nodeType.color;
+    if(visitedSet.has(id)) glow='rgba(110,231,183,0.95)';
+    if(frontierSet.has(id)) glow='rgba(255,209,102,0.95)';
+    if(startNode===id) glow='rgba(0,163,163,0.98)';
+    if(endNode===id) glow='rgba(255,123,123,0.98)';
+    if(pathResult.includes(id)) glow='rgba(123,97,255,0.98)';
+
+    // outer glow
+    ctx.beginPath(); 
+    ctx.fillStyle = glow; 
+    ctx.shadowBlur=18; 
+    ctx.shadowColor = glow; 
+    ctx.arc(n.x,n.y,nodeRadius+6,0,Math.PI*2); 
+    ctx.fill(); 
+    ctx.shadowBlur=0;
+    
+    // inner circle with type-based color
+    ctx.beginPath(); 
+    ctx.fillStyle = (currentView==='satellite' ? '#0b1620' : nodeType.color + '40'); 
+    ctx.arc(n.x,n.y,nodeRadius-2,0,Math.PI*2); 
+    ctx.fill();
+    
+    // border based on status
+    ctx.beginPath();
+    ctx.strokeStyle = glow;
+    ctx.lineWidth = 2;
+    ctx.arc(n.x, n.y, nodeRadius-2, 0, Math.PI*2);
+    ctx.stroke();
+    
+    // icon + label
+    ctx.fillStyle = '#fff'; 
+    ctx.font = 'bold 12px Inter';
+    const icon = (showIconsCheckbox.checked? nodeType.icon + ' ' : '');
+    const label = icon + n.label;
+    // center text (simple centering)
+    const textWidth = ctx.measureText(label).width;
+    ctx.fillText(label, n.x - textWidth/2, n.y+4);
+    
+    // Traffic indicator for traffic view
+    if (currentView === 'traffic' && n.traffic > 0) {
+      ctx.fillStyle = n.traffic > 70 ? '#ff6b6b' : n.traffic > 30 ? '#ffd166' : '#6ee7b7';
+      ctx.beginPath();
+      ctx.arc(n.x + nodeRadius - 5, n.y - nodeRadius + 5, 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // anim marker
+  if(animPlaying && animMarker.pts.length){
+    const pts = animMarker.pts, total = pts.length - 1, pos = animMarker.t;
+    const seg = Math.min(Math.floor(pos), total - 1), localT = pos - seg;
+    const p0=pts[seg], p1=pts[seg+1];
+    const ease = t => t<.5 ? 2*t*t : -1+(4-2*t)*t;
+    const tt = ease(localT), x = p0[0] + (p1[0]-p0[0])*tt, y = p0[1] + (p1[1]-p0[1])*tt;
+    ctx.beginPath(); 
+    ctx.fillStyle = '#fff06f'; 
+    ctx.shadowBlur = 18; 
+    ctx.shadowColor = '#fff06f'; 
+    ctx.arc(x,y,10,0,Math.PI*2); 
+    ctx.fill(); 
+    ctx.shadowBlur=0;
+  }
+}
+
+// find node at coordinates
+function nodeAt(x,y){ 
+  for(let id in nodes){ 
+    const n=nodes[id]; 
+    const dx=x-n.x, dy=y-n.y; 
+    if(dx*dx+dy*dy <= (nodeRadius+8)**2) return id;
+  } 
+  return null; 
+}
+
+// events
+canvas.addEventListener('dblclick', ev=>{
+  const r=canvas.getBoundingClientRect(), x=ev.clientX-r.left, y=ev.clientY-r.top;
+  // Use context menu for type selection instead of prompt
+  const id = generateId();
+  const defaultType = NODE_TYPES[Math.floor(Math.random() * NODE_TYPES.length)].key;
+  addNode(id, x, y, `Node ${id}`, defaultType);
+  // Auto-connect to nearest node if enabled
+  if (autoConnectEl && autoConnectEl.checked) {
+    const nearest = findNearestNode(id);
+    if (nearest) {
+      const w = 1;
+      const congestion = Math.min(1, Math.max(0, Number((Math.random()*0.9).toFixed(2))));
+      addEdge(id, nearest, w, congestion);
+      pulseLine(id, nearest);
+    }
+  }
+  showNotification(`Node ${id} added`);
+});
+
+canvas.addEventListener('mousedown', ev=>{
+  const r=canvas.getBoundingClientRect(), x=ev.clientX-r.left, y=ev.clientY-r.top, nid=nodeAt(x,y);
+  
+  // Right click for context menu
+  if (ev.button === 2 && nid) {
+    ev.preventDefault();
+    contextNode = nid;
+    contextMenu.style.left = `${ev.clientX}px`;
+    contextMenu.style.top = `${ev.clientY}px`;
+    contextMenu.classList.add('active');
+    return;
+  }
+  
+  if (ev.button !== 0) return; // Only left click for dragging
+  
+  if(nid && mode==='setStart'){ 
+    startNode=nid; 
+    mode='idle'; 
+    updateLabels(); 
+    refreshNodeChips();
+    redraw(); 
+    showNotification(`Start node set to ${nid}`);
+    return; 
+  }
+  
+  if(nid && mode==='setEnd'){ 
+    endNode=nid; 
+    mode='idle'; 
+    updateLabels(); 
+    refreshNodeChips();
+    redraw(); 
+    showNotification(`End node set to ${nid}`);
+    return; 
+  }
+  
+  if(nid){ 
+    dragging={id:nid, ox:x-nodes[nid].x, oy:y-nodes[nid].y}; 
+  }
+});
+
+canvas.addEventListener('mousemove', ev=>{
+  const r=canvas.getBoundingClientRect(), x=ev.clientX-r.left, y=ev.clientY-r.top, nid=nodeAt(x,y);
+  
+  if(nid){ 
+    const n=nodes[nid]; 
+    const neigh=Object.keys(adjacency[nid]||{}).filter(k=>!String(k).includes('_traffic')).map(k=>`${k}:${adjacency[nid][k]}`).join(' ');
+    tooltip.style.display='block'; 
+    tooltip.style.left=(n.x+20)+'px'; 
+    tooltip.style.top=(n.y-30)+'px';
+    tooltip.innerHTML = `
+      <strong style="font-size:12px">${nodeTypeMap[n.type].icon} ${n.label} (${nid})</strong>
+      <div style="font-size:12px;color:var(--muted)">Type: ${n.type}</div>
+      <div style="font-size:12px;color:var(--muted)">Connections: ${neigh||'none'}</div>
+      ${n.traffic > 0 ? `<div style="font-size:12px;color:var(--muted)">Traffic: ${n.traffic}%</div>` : ''}
+    `;
+  } else {
+    tooltip.style.display='none';
+  }
+  
+  if(dragging){
+    const n=nodes[dragging.id];
+    n.x = x - dragging.ox; 
+    n.y = y - dragging.oy; 
+    redraw();
+  }
+});
+
+canvas.addEventListener('mouseup', ()=>dragging=null);
+
+// Context menu handling
+document.addEventListener('click', (e) => {
+  if (!contextMenu.contains(e.target)) {
+    contextMenu.classList.remove('active');
+  }
+});
+
+contextMenu.addEventListener('click', (e) => {
+  const action = e.target.closest('.context-item')?.dataset.action;
+  if (!action || !contextNode) return;
+  
+  contextMenu.classList.remove('active');
+  
+  switch(action) {
+    case 'info':
+      showNodeInfo(contextNode);
+      break;
+    case 'set-start':
+      startNode = contextNode;
+      updateLabels();
+      refreshNodeChips();
+      redraw();
+      showNotification(`Start node set to ${contextNode}`);
+      break;
+    case 'set-end':
+      endNode = contextNode;
+      updateLabels();
+      refreshNodeChips();
+      redraw();
+      showNotification(`End node set to ${contextNode}`);
+      break;
+    case 'connect':
+      mode = 'connect';
+      connectFirst = contextNode;
+      highlightTemp(contextNode);
+      showNotification(`Click another node to connect to ${contextNode}`);
+      break;
+    case 'disconnect':
+      // Show disconnect dialog
+      const neighbors = Object.keys(adjacency[contextNode] || {}).filter(k => !k.includes('_traffic'));
+      if (neighbors.length === 0) {
+        showNotification('No connections to remove');
+        return;
+      }
+      
+      const neighborList = neighbors.map(n => `<option value="${n}">${n} (${nodes[n].label})</option>`).join('');
+      const neighborSelect = `
+        <div class="form-group">
+          <label class="form-label">Select connection to remove:</label>
+          <select class="form-select" id="disconnectSelect">
+            ${neighborList}
+          </select>
+        </div>
+      `;
+      
+      showCustomModal('Disconnect Node', neighborSelect, () => {
+        const select = document.getElementById('disconnectSelect');
+        removeEdge(contextNode, select.value);
+      });
+      break;
+    case 'delete':
+      if (confirm(`Delete node ${contextNode}?`)) {
+        removeNode(contextNode);
+      }
+      break;
+  }
+});
+
+// Prevent default context menu on canvas
+canvas.addEventListener('contextmenu', (e) => {
+  e.preventDefault();
+});
+
+function updateLabels(){ 
+  startLabel.innerText = startNode ? `${startNode} (${nodes[startNode]?.label})` : '—'; 
+  endLabel.innerText = endNode ? `${endNode} (${nodes[endNode]?.label})` : '—'; 
+}
+
+function showNodeInfo(id){ 
+  if(!nodes[id]) return; 
+  const n=nodes[id];
+  
+  // Populate modal with node data
+  document.getElementById('nodeLabel').value = n.label;
+  document.getElementById('nodeType').value = n.type;
+  document.getElementById('nodeTraffic').value = n.traffic;
+  document.getElementById('trafficValue').textContent = `${n.traffic}%`;
+  
+  // Show modal
+  nodeModal.classList.add('active');
+  contextNode = id;
+}
+
+function showCustomModal(title, content, onConfirm) {
+  const modal = document.createElement('div');
+  modal.className = 'modal active';
+  modal.innerHTML = `
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3 class="modal-title">${title}</h3>
+        <button class="close-modal">&times;</button>
+      </div>
+      ${content}
+      <div class="form-actions">
+        <button class="btn ghost" id="cancelCustom">Cancel</button>
+        <button class="btn" id="confirmCustom">Confirm</button>
+      </div>
+    </div>
+  `;
+  
+  document.body.appendChild(modal);
+  
+  const closeModal = () => {
+    document.body.removeChild(modal);
+  };
+  
+  modal.querySelector('.close-modal').addEventListener('click', closeModal);
+  modal.querySelector('#cancelCustom').addEventListener('click', closeModal);
+  modal.querySelector('#confirmCustom').addEventListener('click', () => {
+    onConfirm();
+    closeModal();
+  });
+}
+
+// Modal handling
+document.querySelectorAll('.close-modal').forEach(btn => {
+  btn.addEventListener('click', () => {
+    nodeModal.classList.remove('active');
+    algoModal.classList.remove('active');
+  });
+});
+
+document.getElementById('cancelNodeEdit').addEventListener('click', () => {
+  nodeModal.classList.remove('active');
+});
+
+document.getElementById('saveNodeEdit').addEventListener('click', () => {
+  if (!contextNode) return;
+  
+  const label = document.getElementById('nodeLabel').value;
+  const type = document.getElementById('nodeType').value;
+  const traffic = parseInt(document.getElementById('nodeTraffic').value);
+  
+  nodes[contextNode].label = label;
+  nodes[contextNode].type = type;
+  nodes[contextNode].traffic = traffic;
+  
+  refreshNodeChips();
+  redraw();
+  nodeModal.classList.remove('active');
+  showNotification(`Node ${contextNode} updated`);
+});
+
+document.getElementById('nodeTraffic').addEventListener('input', (e) => {
+  document.getElementById('trafficValue').textContent = `${e.target.value}%`;
+});
+
+// Algorithm settings
+document.getElementById('algoSettings').addEventListener('click', () => {
+  // Populate current settings
+  document.getElementById('algoType').value = selectedAlgorithm;
+  document.getElementById('animSpeed').value = animationSpeed;
+  document.getElementById('heuristicWeight').value = heuristicWeight;
+  
+  // Update labels
+  document.getElementById('speedValue').textContent = 
+    animationSpeed < 4 ? 'Slow' : animationSpeed < 7 ? 'Medium' : 'Fast';
+  document.getElementById('weightValue').textContent = heuristicWeight;
+  
+  // Enable/disable heuristic weight based on algorithm
+  document.getElementById('heuristicWeight').disabled = selectedAlgorithm !== 'astar';
+  
+  algoModal.classList.add('active');
+});
+
+document.getElementById('algoType').addEventListener('change', (e) => {
+  document.getElementById('heuristicWeight').disabled = e.target.value !== 'astar';
+});
+
+document.getElementById('animSpeed').addEventListener('input', (e) => {
+  document.getElementById('speedValue').textContent = 
+    e.target.value < 4 ? 'Slow' : e.target.value < 7 ? 'Medium' : 'Fast';
+});
+
+document.getElementById('heuristicWeight').addEventListener('input', (e) => {
+  document.getElementById('weightValue').textContent = e.target.value;
+});
+
+document.getElementById('cancelAlgoSettings').addEventListener('click', () => {
+  algoModal.classList.remove('active');
+});
+
+document.getElementById('saveAlgoSettings').addEventListener('click', () => {
+  selectedAlgorithm = document.getElementById('algoType').value;
+  animationSpeed = parseInt(document.getElementById('animSpeed').value);
+  heuristicWeight = parseInt(document.getElementById('heuristicWeight').value);
+  
+  algoModal.classList.remove('active');
+  showNotification('Algorithm settings updated');
+});
+
+// Search functionality
+searchInput.addEventListener('input', (e) => {
+  const query = e.target.value.toLowerCase();
+  
+  // Reset all chips
+  document.querySelectorAll('.chip').forEach(chip => {
+    chip.classList.remove('active');
+  });
+  
+  if (query.trim() === '') return;
+  
+  // Find and highlight matching nodes
+  for (let id in nodes) {
+    const node = nodes[id];
+    if (node.label.toLowerCase().includes(query) || 
+        node.type.toLowerCase().includes(query) ||
+        id.toLowerCase().includes(query)) {
+      
+      // Find the chip for this node and highlight it
+      const chips = document.querySelectorAll('.chip');
+      for (let chip of chips) {
+        if (chip.textContent.includes(node.label)) {
+          chip.classList.add('active');
+          break;
+        }
+      }
+      
+      // Also visually highlight on canvas (pulse effect)
+      highlightTemp(id);
+    }
+  }
+});
+
+// Notification system
+function showNotification(message, duration = 3000) {
+  notification.textContent = message;
+  notification.classList.add('active');
+  
+  setTimeout(() => {
+    notification.classList.remove('active');
+  }, duration);
+}
+
+// manual connect
+let connectMode=false, connectFirst=null;
+document.getElementById('connectMode').onclick=()=>{ 
+  connectMode=true; 
+  connectFirst=null; 
+  showNotification('Connect Mode: Click two nodes to connect them');
+};
+document.getElementById('exitConnect').onclick=()=>{ 
+  connectMode=false; 
+  connectFirst=null; 
+  showNotification('Connect Mode deactivated');
+};
+canvas.addEventListener('click', ev=>{
+  if (ev.button !== 0) return; // Only left clicks
+  
+  const r=canvas.getBoundingClientRect(), x=ev.clientX-r.left, y=ev.clientY-r.top, nid=nodeAt(x,y);
+  // If Add Node mode is active and user clicked empty space, place a new node
+  if (addNodeMode && !nid) {
+    const id = generateId();
+    const defaultType = NODE_TYPES[Math.floor(Math.random() * NODE_TYPES.length)].key;
+    addNode(id, x, y, `Node ${id}`, defaultType);
+    if (autoConnectEl && autoConnectEl.checked) {
+      const nearest = findNearestNode(id);
+      if (nearest) {
+        const w = 1;
+        const congestion = Math.min(1, Math.max(0, Number((Math.random()*0.9).toFixed(2))));
+        addEdge(id, nearest, w, congestion);
+        pulseLine(id, nearest);
+        showNotification(`Connected ${id} to ${nearest}`);
+      }
+    }
+    showNotification(`Node ${id} added`);
+    return;
+  }
+
+  if(!nid) return;
+
+  if(connectMode){
+    if(!connectFirst){ 
+      connectFirst=nid; 
+      highlightTemp(nid); 
+    }
+    else if(connectFirst && connectFirst !== nid){
+      const input = prompt('Enter edge weight (default=1):','1'); 
+      const w = Math.max(1, Number(input) || 1);
+      const congestion = Math.min(1, Math.max(0, Number((Math.random()*0.9).toFixed(2))));
+      const prevFirst = connectFirst;
+      addEdge(prevFirst, nid, w, congestion); 
+      pulseLine(prevFirst, nid); 
+      connectFirst = null;
+      connectMode = false;
+      showNotification(`Connected ${prevFirst} to ${nid} with weight ${w}`);
+    }
+    return;
+  }
+});
+
+// Add Node button handling
+let addNodeMode = false;
+if (addNodeBtn) {
+  addNodeBtn.addEventListener('click', () => {
+    addNodeMode = !addNodeMode;
+    // deactivate other manual modes
+    connectMode = false;
+    connectFirst = null;
+    addNodeBtn.classList.toggle('active', addNodeMode);
+    if (addNodeMode) showNotification('Add Node: Click on canvas to place a node');
+    else showNotification('Add Node mode deactivated');
+  });
+}
+
+// Helper: find nearest existing node to node id
+function findNearestNode(id){
+  if (!nodes[id]) return null;
+  let best = null, bestD = Infinity;
+  const A = nodes[id];
+  for (let other in nodes){
+    if (other === id) continue;
+    const B = nodes[other];
+    const d = Math.hypot(A.x - B.x, A.y - B.y);
+    if (d < bestD){ bestD = d; best = other; }
+  }
+  return best;
+}
+
+// small visual helpers
+function highlightTemp(id){ 
+  const n=nodes[id]; 
+  if(!n) return; 
+  const glow='#00ffec'; 
+  ctx.beginPath(); 
+  ctx.strokeStyle=glow; 
+  ctx.lineWidth=4; 
+  ctx.shadowBlur=12; 
+  ctx.shadowColor=glow; 
+  ctx.arc(n.x,n.y,nodeRadius+6,0,Math.PI*2); 
+  ctx.stroke(); 
+  ctx.shadowBlur=0; 
+  setTimeout(redraw,400); 
+}
+
+function pulseLine(a,b){ 
+  if(!nodes[a]||!nodes[b])return; 
+  const A=nodes[a], B=nodes[b], glow='#7b61ff'; 
+  let alpha=1; 
+  function anim(){ 
+    redraw(); 
+    ctx.beginPath(); 
+    ctx.moveTo(A.x,A.y); 
+    ctx.lineTo(B.x,B.y); 
+    ctx.strokeStyle=`rgba(123,97,255,${alpha})`; 
+    ctx.lineWidth=4; 
+    ctx.shadowBlur=16; 
+    ctx.shadowColor=glow; 
+    ctx.stroke(); 
+    ctx.shadowBlur=0; 
+    alpha -= .05; 
+    if(alpha>0) requestAnimationFrame(anim); 
+  } 
+  anim(); 
+}
+
+// Dijkstra (same logic, but we capture steps)
+function dijkstra(start){
+  const dist = {}, prev = {}, Q = new Set(Object.keys(nodes));
+  for(let id of Q) dist[id] = Infinity; 
+  dist[start] = 0;
+  
+  // Reset progress
+  stepIndex = 0;
+  algoSteps = [];
+  visitedSet.clear();
+  frontierSet.clear();
+  
+  const totalNodes = Q.size;
+  let processedNodes = 0;
+  
+  while(Q.size){
+    let u = null, min = Infinity;
+    for(let id of Q){ 
+      if(dist[id] < min){ 
+        min = dist[id]; 
+        u = id; 
+      } 
+    }
+    if(u === null) break;
+    Q.delete(u); 
+    visitedSet.add(u);
+    processedNodes++;
+    
+    // Update progress
+    progressFill.style.width = `${(processedNodes / totalNodes) * 100}%`;
+    progressPercent.textContent = `${Math.round((processedNodes / totalNodes) * 100)}%`;
+    
+    for(let vKey in adjacency[u]){
+      if(String(vKey).includes('_traffic')) continue;
+      const v = vKey;
+      const alt = dist[u] + adjacency[u][v];
+      if(alt < dist[v]){ 
+        dist[v] = alt; 
+        prev[v] = u; 
+        frontierSet.add(v); 
+      }
+    }
+    // push a snapshot (deep copy)
+    algoSteps.push(JSON.parse(JSON.stringify({
+      dist: {...dist},
+      prev: {...prev},
+      visited:[...visitedSet],
+      frontier:[...frontierSet]
+    })));
+  }
+  return {dist,prev};
+}
+
+// A* algorithm
+function aStar(start, end) {
+  const openSet = new Set([start]);
+  const closedSet = new Set();
+  const gScore = {};
+  const fScore = {};
+  const cameFrom = {};
+  
+  // Initialize scores
+  for (let id in nodes) {
+    gScore[id] = Infinity;
+    fScore[id] = Infinity;
+  }
+  
+  gScore[start] = 0;
+  fScore[start] = heuristic(nodes[start], nodes[end]);
+  
+  // Reset progress
+  stepIndex = 0;
+  algoSteps = [];
+  visitedSet.clear();
+  frontierSet.clear();
+  
+  const totalNodes = Object.keys(nodes).length;
+  let processedNodes = 0;
+  
+  while (openSet.size > 0) {
+    // Find node with lowest fScore
+    let current = null;
+    let lowestF = Infinity;
+    for (let node of openSet) {
+      if (fScore[node] < lowestF) {
+        lowestF = fScore[node];
+        current = node;
+      }
+    }
+    
+    if (current === end) {
+      // Reconstruct path
+      const path = [current];
+      while (cameFrom[current]) {
+        current = cameFrom[current];
+        path.unshift(current);
+      }
+      return {path, gScore};
+    }
+    
+    openSet.delete(current);
+    closedSet.add(current);
+    visitedSet.add(current);
+    processedNodes++;
+    
+    // Update progress
+    progressFill.style.width = `${(processedNodes / totalNodes) * 100}%`;
+    progressPercent.textContent = `${Math.round((processedNodes / totalNodes) * 100)}%`;
+    
+    for (let neighbor in adjacency[current]) {
+      if (String(neighbor).includes('_traffic')) continue;
+      
+      if (closedSet.has(neighbor)) continue;
+      
+      const tentativeG = gScore[current] + adjacency[current][neighbor];
+      
+      if (!openSet.has(neighbor)) {
+        openSet.add(neighbor);
+        frontierSet.add(neighbor);
+      } else if (tentativeG >= gScore[neighbor]) {
+        continue;
+      }
+      
+      cameFrom[neighbor] = current;
+      gScore[neighbor] = tentativeG;
+      fScore[neighbor] = gScore[neighbor] + heuristic(nodes[neighbor], nodes[end]);
+    }
+    
+    // push a snapshot
+    algoSteps.push(JSON.parse(JSON.stringify({
+      dist: {...gScore},
+      prev: {...cameFrom},
+      visited: [...visitedSet],
+      frontier: [...frontierSet]
+    })));
+  }
+  
+  // No path found
+  return {path: [], gScore};
+}
+
+// BFS algorithm
+function bfs(start, end) {
+  const queue = [start];
+  const visited = new Set([start]);
+  const prev = {};
+  const dist = {};
+  
+  // Initialize
+  for (let id in nodes) {
+    dist[id] = Infinity;
+  }
+  dist[start] = 0;
+  
+  // Reset progress
+  stepIndex = 0;
+  algoSteps = [];
+  visitedSet.clear();
+  frontierSet.clear();
+  
+  const totalNodes = Object.keys(nodes).length;
+  let processedNodes = 0;
+  
+  while (queue.length > 0) {
+    const current = queue.shift();
+    visitedSet.add(current);
+    processedNodes++;
+    
+    // Update progress
+    progressFill.style.width = `${(processedNodes / totalNodes) * 100}%`;
+    progressPercent.textContent = `${Math.round((processedNodes / totalNodes) * 100)}%`;
+    
+    if (current === end) {
+      // Reconstruct path
+      const path = [current];
+      while (prev[path[0]]) {
+        path.unshift(prev[path[0]]);
+      }
+      return {path, dist};
+    }
+    
+    for (let neighbor in adjacency[current]) {
+      if (String(neighbor).includes('_traffic')) continue;
+      
+      if (!visited.has(neighbor)) {
+        visited.add(neighbor);
+        frontierSet.add(neighbor);
+        prev[neighbor] = current;
+        dist[neighbor] = dist[current] + 1; // BFS assumes unweighted
+        queue.push(neighbor);
+      }
+    }
+    
+    // push a snapshot
+    algoSteps.push(JSON.parse(JSON.stringify({
+      dist: {...dist},
+      prev: {...prev},
+      visited: [...visitedSet],
+      frontier: [...frontierSet]
+    })));
+  }
+  
+  // No path found
+  return {path: [], dist};
+}
+
+// DFS algorithm
+function dfs(start, end) {
+  const stack = [start];
+  const visited = new Set();
+  const prev = {};
+  const dist = {};
+  
+  // Initialize
+  for (let id in nodes) {
+    dist[id] = Infinity;
+  }
+  dist[start] = 0;
+  
+  // Reset progress
+  stepIndex = 0;
+  algoSteps = [];
+  visitedSet.clear();
+  frontierSet.clear();
+  
+  const totalNodes = Object.keys(nodes).length;
+  let processedNodes = 0;
+  
+  while (stack.length > 0) {
+    const current = stack.pop();
+    
+    if (visited.has(current)) continue;
+    
+    visited.add(current);
+    visitedSet.add(current);
+    processedNodes++;
+    
+    // Update progress
+    progressFill.style.width = `${(processedNodes / totalNodes) * 100}%`;
+    progressPercent.textContent = `${Math.round((processedNodes / totalNodes) * 100)}%`;
+    
+    if (current === end) {
+      // Reconstruct path
+      const path = [current];
+      while (prev[path[0]]) {
+        path.unshift(prev[path[0]]);
+      }
+      return {path, dist};
+    }
+    
+    for (let neighbor in adjacency[current]) {
+      if (String(neighbor).includes('_traffic')) continue;
+      
+      if (!visited.has(neighbor)) {
+        frontierSet.add(neighbor);
+        prev[neighbor] = current;
+        dist[neighbor] = dist[current] + 1; // DFS assumes unweighted
+        stack.push(neighbor);
+      }
+    }
+    
+    // push a snapshot
+    algoSteps.push(JSON.parse(JSON.stringify({
+      dist: {...dist},
+      prev: {...prev},
+      visited: [...visitedSet],
+      frontier: [...frontierSet]
+    })));
+  }
+  
+  // No path found
+  return {path: [], dist};
+}
+
+// Heuristic function for A* (Euclidean distance)
+function heuristic(a, b) {
+  const dx = a.x - b.x;
+  const dy = a.y - b.y;
+  return Math.sqrt(dx*dx + dy*dy) * (heuristicWeight / 5);
+}
+
+function reconstructPath(prev, s, e){ 
+  if(!prev || !e) return []; 
+  const p=[e]; 
+  while(p[0] !== s && prev[p[0]]) p.unshift(prev[p[0]]); 
+  if(p[0] !== s) return []; 
+  return p; 
+}
+
+function runFullAlgorithm(){ 
+  if(!startNode||!endNode) {
+    showNotification('Please select start and end nodes first');
+    return;
+  }
+  
+  // Reset state
+  visitedSet.clear();
+  frontierSet.clear();
+  algoSteps=[];
+  stepIndex=0;
+  pathResult=[];
+  
+  // Time the algorithm
+  const startTime = performance.now();
+  
+  let result;
+  switch(selectedAlgorithm) {
+    case 'dijkstra':
+      result = dijkstra(startNode);
+      pathResult = reconstructPath(result.prev, startNode, endNode);
+      distLabel.innerText = (result.dist[endNode]===Infinity ? '∞' : Math.round(result.dist[endNode]));
+      break;
+    case 'astar':
+      result = aStar(startNode, endNode);
+      pathResult = result.path;
+      distLabel.innerText = result.path.length ? Math.round(result.gScore[endNode]) : '∞';
+      break;
+    case 'bfs':
+      result = bfs(startNode, endNode);
+      pathResult = result.path;
+      distLabel.innerText = result.path.length ? Math.round(result.dist[endNode]) : '∞';
+      break;
+    case 'dfs':
+      result = dfs(startNode, endNode);
+      pathResult = result.path;
+      distLabel.innerText = result.path.length ? Math.round(result.dist[endNode]) : '∞';
+      break;
+  }
+  
+  const endTime = performance.now();
+  algoTimeEl.textContent = `${Math.round(endTime - startTime)}ms`;
+  
+  if (pathResult.length === 0) {
+    showNotification('No path found between selected nodes');
+  } else {
+    showNotification(`Path found! Distance: ${distLabel.textContent}`);
+  }
+  
+  redraw();
+}
+
+function stepAlgorithm(){ 
+  if(algoSteps.length===0) {
+    showNotification('Run algorithm first to enable stepping');
+    return;
+  }
+  
+  if(stepIndex < algoSteps.length){ 
+    const s = algoSteps[stepIndex]; 
+    visitedSet = new Set(s.visited); 
+    frontierSet = new Set(s.frontier); 
+    stepIndex++; 
+    
+    // Update progress
+    progressFill.style.width = `${(stepIndex / algoSteps.length) * 100}%`;
+    progressPercent.textContent = `${Math.round((stepIndex / algoSteps.length) * 100)}%`;
+    
+    redraw(); 
+  }
+  else { 
+    // finished, show final path if possible
+    const last = algoSteps[algoSteps.length-1]; 
+    pathResult = reconstructPath(last.prev, startNode, endNode); 
+    redraw(); 
+  }
+}
+
+// path animation
+function playAnim(){ 
+  if(pathResult.length < 2) {
+    showNotification('No path to animate');
+    return;
+  }
+  
+  animPlaying=true; 
+  animMarker.pts = pathResult.map(id=>[nodes[id].x, nodes[id].y]); 
+  animMarker.t = 0;
+  
+  cancelAnimationFrame(animTicker); 
+  (function loop(){ 
+    if(!animPlaying) return; 
+    animMarker.t += 0.02 * (animationSpeed / 5); 
+    if(animMarker.t > animMarker.pts.length - 1) animMarker.t = 0; 
+    redraw(); 
+    animTicker = requestAnimationFrame(loop); 
+  })(); 
+}
+
+document.getElementById('pauseAnim').onclick = ()=>{ 
+  animPlaying=false; 
+  cancelAnimationFrame(animTicker); 
+};
+
+// toolbar action bindings
+document.getElementById('autoBuild').onclick = ()=>{
+  // Create a randomly-patterned graph each time
+  clearGraph();
+  const patterns = ['ring','grid','random','star','two-clusters'];
+  const pattern = patterns[Math.floor(Math.random()*patterns.length)];
+  const cx = canvas.width/2, cy = canvas.height/2;
+  const ids = [];
+  // Randomize node count per pattern
+  const nodeCount = Math.floor(Math.random()*9) + 6; // 6..14
+
+  if (pattern === 'ring') {
+    const r = Math.min(240, Math.min(cx, cy) - 60) * (0.7 + Math.random()*0.6);
+    const offset = Math.random()*Math.PI*2;
+    for (let i=0;i<nodeCount;i++){
+      const id = generateId(); ids.push(id);
+      const angle = offset + i*Math.PI*2/nodeCount + (Math.random()-0.5)*0.2;
+      const type = NODE_TYPES[i%NODE_TYPES.length].key;
+      addNode(id, cx + r*Math.cos(angle), cy + r*Math.sin(angle), `Node ${id}`, type, Math.floor(Math.random()*100));
+    }
+    // ring links with some random chords
+    for (let i=0;i<nodeCount;i++){
+      addEdge(ids[i], ids[(i+1)%nodeCount], Math.floor(Math.random()*9)+1, Math.random().toFixed(2));
+      if (Math.random() < 0.35) addEdge(ids[i], ids[(i+Math.floor(nodeCount/2))%nodeCount], Math.floor(Math.random()*6)+1, Math.random().toFixed(2));
+    }
+  }
+  else if (pattern === 'grid'){
+    // choose rows/cols nearest square
+    const cols = Math.ceil(Math.sqrt(nodeCount));
+    const rows = Math.ceil(nodeCount / cols);
+    const cellW = Math.min(140, canvas.width / (cols+1));
+    const cellH = Math.min(100, canvas.height / (rows+1));
+    const startX = cx - (cols-1)*cellW/2;
+    const startY = cy - (rows-1)*cellH/2;
+    let k=0;
+    for (let r=0;r<rows;r++){
+      for (let c=0;c<cols && k<nodeCount;c++){
+        const id = generateId(); ids.push(id);
+        const x = startX + c*cellW + (Math.random()-0.5)*20;
+        const y = startY + r*cellH + (Math.random()-0.5)*20;
+        const type = NODE_TYPES[k%NODE_TYPES.length].key;
+        addNode(id, x, y, `Node ${id}`, type, Math.floor(Math.random()*100));
+        k++;
+      }
+    }
+    // connect neighbors
+    for (let i=0;i<ids.length;i++){
+      for (let j=i+1;j<ids.length;j++){
+        if (Math.random() < 0.22) addEdge(ids[i], ids[j], Math.floor(Math.random()*6)+1, Math.random().toFixed(2));
+      }
+    }
+  }
+  else if (pattern === 'random'){
+    for (let i=0;i<nodeCount;i++){
+      const id = generateId(); ids.push(id);
+      const x = 60 + Math.random()*(canvas.width-120);
+      const y = 60 + Math.random()*(canvas.height-120);
+      const type = NODE_TYPES[i%NODE_TYPES.length].key;
+      addNode(id, x, y, `Node ${id}`, type, Math.floor(Math.random()*100));
+    }
+    // dense random connections
+    for (let i=0;i<ids.length;i++){
+      for (let j=i+1;j<ids.length;j++){
+        if (Math.random() < 0.45) addEdge(ids[i], ids[j], Math.floor(Math.random()*10)+1, Math.random().toFixed(2));
+      }
+    }
+  }
+  else if (pattern === 'star'){
+    // central hub
+    const hub = generateId(); ids.push(hub);
+    addNode(hub, cx, cy, `Hub ${hub}`, NODE_TYPES[0].key, Math.floor(Math.random()*100));
+    for (let i=1;i<nodeCount;i++){
+      const id = generateId(); ids.push(id);
+      const angle = Math.random()*Math.PI*2;
+      const dist = 80 + Math.random()*220;
+      const x = cx + Math.cos(angle)*dist; const y = cy + Math.sin(angle)*dist;
+      addNode(id, x, y, `Node ${id}`, NODE_TYPES[i%NODE_TYPES.length].key, Math.floor(Math.random()*100));
+      addEdge(hub, id, Math.floor(Math.random()*6)+1, Math.random().toFixed(2));
+    }
+  }
+  else if (pattern === 'two-clusters'){
+    // two cluster centers
+    const clusterA = {x: cx - 120 - Math.random()*80, y: cy - Math.random()*80};
+    const clusterB = {x: cx + 120 + Math.random()*80, y: cy + Math.random()*80};
+    const half = Math.ceil(nodeCount/2);
+    for (let i=0;i<half;i++){
+      const id = generateId(); ids.push(id);
+      const x = clusterA.x + (Math.random()-0.5)*120;
+      const y = clusterA.y + (Math.random()-0.5)*120;
+      addNode(id, x, y, `A${id}`, NODE_TYPES[i%NODE_TYPES.length].key, Math.floor(Math.random()*100));
+    }
+    for (let i=half;i<nodeCount;i++){
+      const id = generateId(); ids.push(id);
+      const x = clusterB.x + (Math.random()-0.5)*120;
+      const y = clusterB.y + (Math.random()-0.5)*120;
+      addNode(id, x, y, `B${id}`, NODE_TYPES[i%NODE_TYPES.length].key, Math.floor(Math.random()*100));
+    }
+    // more internal edges, few cross links
+    for (let i=0;i<ids.length;i++){
+      for (let j=i+1;j<ids.length;j++){
+        const sameCluster = (ids[i].startsWith('A') && ids[j].startsWith('A')) || (ids[i].startsWith('B') && ids[j].startsWith('B'));
+        const prob = sameCluster ? 0.45 : 0.08;
+        if (Math.random() < prob) addEdge(ids[i], ids[j], Math.floor(Math.random()*8)+1, Math.random().toFixed(2));
+      }
+    }
+  }
+
+  redraw();
+  showNotification(`Auto-generated graph (${pattern}) created`);
+};
+document.getElementById('clearAll').onclick = clearGraph;
+document.getElementById('setStart').onclick = ()=>{ 
+  mode='setStart'; 
+  showNotification('Click a node to set as START'); 
+};
+document.getElementById('setEnd').onclick = ()=>{ 
+  mode='setEnd'; 
+  showNotification('Click a node to set as END'); 
+};
+document.getElementById('runAlgo').onclick = runFullAlgorithm;
+document.getElementById('stepAlgo').onclick = stepAlgorithm;
+document.getElementById('playPath').onclick = playAnim;
+
+// initial seed
+(function initDemo(){
+  document.getElementById('autoBuild').click();
+})();
+
+// final draw
+redraw();
+
+</script>
+</body>a
+</html>a
